@@ -28,17 +28,28 @@ class WriteActionsArePostOnlyTest extends TestCase
 
     public function testEveryWriteNamedControllerRefusesAnythingButPost(): void
     {
-        $root = dirname(__DIR__, 6); // …/code/Nebula/Core/Test/Unit/Controller → repo root
-        spl_autoload_register(static function (string $class) use ($root): void {
-            $parts = explode('\\', $class, 3);
-            if (count($parts) === 3) {
-                $file = $root . '/code/' . $parts[0] . '/' . $parts[1] . '/' . str_replace('\\', '/', $parts[2]) . '.php';
-                if (is_file($file)) {
-                    require_once $file;
+        $root = dirname(__DIR__, 5); // …/src/module-nebula/Test/Unit/Controller → repo root
+        // src/<dir> is named after the package's mirror, not its namespace, so map namespaces
+        // to directories through each package's own PSR-4 autoload entry.
+        $namespaces = [];
+        foreach (glob($root . '/src/*/composer.json') ?: [] as $manifest) {
+            $config = json_decode((string) file_get_contents($manifest), true);
+            foreach ((array) ($config['autoload']['psr-4'] ?? []) as $namespace => $path) {
+                $namespaces[$namespace] = rtrim(dirname($manifest) . '/' . $path, '/');
+            }
+        }
+        spl_autoload_register(static function (string $class) use ($namespaces): void {
+            foreach ($namespaces as $namespace => $dir) {
+                if (str_starts_with($class, $namespace)) {
+                    $file = $dir . '/' . str_replace('\\', '/', substr($class, strlen($namespace))) . '.php';
+                    if (is_file($file)) {
+                        require_once $file;
+                    }
+                    return;
                 }
             }
         });
-        $files = glob($root . '/code/*/*/Controller/Adminhtml/{*,*/*,*/*/*}.php', GLOB_BRACE) ?: [];
+        $files = glob($root . '/src/*/Controller/Adminhtml/{*,*/*,*/*/*}.php', GLOB_BRACE) ?: [];
         self::assertNotEmpty($files, 'no admin controllers found — is the test running from the repository?');
 
         $offenders = [];

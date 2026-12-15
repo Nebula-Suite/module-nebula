@@ -17,7 +17,7 @@ final class RecurringTest extends TestCase
     public function testTheGuardWatchesExactlyTheTablesTheMigrationRenames(): void
     {
         $map = json_decode(
-            (string) file_get_contents(dirname(__DIR__, 6) . '/dev-tools/namespace-migration.json'),
+            (string) file_get_contents(dirname(__DIR__, 5) . '/dev-tools/namespace-migration.json'),
             true,
             512,
             JSON_THROW_ON_ERROR

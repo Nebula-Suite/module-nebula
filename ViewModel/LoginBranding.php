@@ -69,7 +69,7 @@ class LoginBranding implements ArgumentInterface
      * The uploaded logo's URL, or an empty string when none is set.
      *
      * Empty rather than a packaged fallback on purpose: the Nebula mark lives
-     * in the *theme* (`design/adminhtml/Nebula/backend/web/images/`), not in
+     * in the *theme* (`src/theme-adminhtml-nebula/web/images/`), not in
      * this module, so resolving it belongs to the template's `getViewFileUrl()`
      * — which asks the current theme and therefore keeps working for anyone who
      * inherits the theme and drops in their own file.

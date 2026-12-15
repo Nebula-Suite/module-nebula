@@ -24,13 +24,13 @@ class StyleElementGoesThroughRenderTagTest extends TestCase
      * @var array<string, string>
      */
     private const ALLOWED = [
-        'code/Nebula/EmailTemplateEditor/Model/Preview/Renderer.php'
+        'src/module-nebula-email-template-editor/Model/Preview/Renderer.php'
             => 'injects the author\'s email CSS into the previewed email document, not the admin page',
     ];
 
     public function testNoRawStyleElement(): void
     {
-        $root = dirname(__DIR__, 5);
+        $root = dirname(__DIR__, 4);
         $offenders = [];
 
         foreach ($this->sources($root) as $file) {
@@ -54,7 +54,7 @@ class StyleElementGoesThroughRenderTagTest extends TestCase
 
     public function testAllowedFilesStillExist(): void
     {
-        $root = dirname(__DIR__, 5);
+        $root = dirname(__DIR__, 4);
 
         foreach (array_keys(self::ALLOWED) as $relative) {
             $this->assertFileExists($root . '/' . $relative, 'Drop the stale ALLOWED entry.');
@@ -99,7 +99,7 @@ class StyleElementGoesThroughRenderTagTest extends TestCase
     {
         $files = [];
 
-        foreach (['code', 'design'] as $dir) {
+        foreach (['src'] as $dir) {
             $iterator = new \RecursiveIteratorIterator(
                 new \RecursiveDirectoryIterator($root . '/' . $dir, \FilesystemIterator::SKIP_DOTS)
             );

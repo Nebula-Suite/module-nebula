@@ -9,7 +9,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Guards the licence text that reaches a merchant.
  *
- * Every package under code/ and design/adminhtml/ is installable on its own, so each one needs its
+ * Every package under src/ is installable on its own, so each one needs its
  * own licence text and manifest. A LICENSE.md that lives only at the repository root reaches nobody
  * who installs a single package: they get a composer.json and no licence document.
  */
@@ -17,26 +17,37 @@ final class LicenceParityTest extends TestCase
 {
     private function packageRoot(): string
     {
-        return dirname(__DIR__, 5);
+        return dirname(__DIR__, 4);
     }
+
+    /**
+     * src/ directories that are not part of the nebula/admin release set.
+     *
+     * - module-nebula-crud-fixture: generator output that is deliberately not a package and never
+     *   ships.
+     * - module-nebula-ui-bridge, nebula-admin-skins: separately installed packages that were
+     *   standalone repositories until the consolidation and carry their own wording of the same
+     *   OSL 3.0 / AFL 3.0 licence. Aligning their LICENSE.md with the root is an owner decision.
+     */
+    private const NOT_IN_RELEASE_SET = [
+        'module-nebula-crud-fixture',
+        'module-nebula-ui-bridge',
+        'nebula-admin-skins',
+    ];
 
     /**
      * The package directories, relative to the package root.
      *
-     * Globbed, so a new module is covered the day it appears. CrudFixture is generator output that
-     * is deliberately not a package and never ships.
+     * Globbed, so a new package is covered the day it appears.
      *
      * @return list<string>
      */
     private function publishedPrefixes(): array
     {
-        $paths = array_merge(
-            glob($this->packageRoot() . '/code/Nebula/*', GLOB_ONLYDIR) ?: [],
-            glob($this->packageRoot() . '/design/adminhtml/Nebula/*', GLOB_ONLYDIR) ?: []
-        );
+        $paths = glob($this->packageRoot() . '/src/*', GLOB_ONLYDIR) ?: [];
         $prefixes = [];
         foreach ($paths as $path) {
-            if (basename($path) !== 'CrudFixture') {
+            if (!in_array(basename($path), self::NOT_IN_RELEASE_SET, true)) {
                 $prefixes[] = substr($path, strlen($this->packageRoot()) + 1);
             }
         }

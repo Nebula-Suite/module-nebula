@@ -48,7 +48,7 @@ class ColourStaysOutOfPhpTest extends TestCase
     {
         $offenders = [];
 
-        foreach ($this->phpFiles(dirname(__DIR__, 5)) as $file) {
+        foreach ($this->phpFiles(dirname(__DIR__, 4)) as $file) {
             foreach ($this->stringLiterals($file) as $line => $literal) {
                 if (preg_match($this->hueExpression(), $literal, $m)) {
                     $offenders[] = $this->relative($file) . ':' . $line . '  ' . $m[0];
@@ -72,19 +72,12 @@ class ColourStaysOutOfPhpTest extends TestCase
      */
     public function testNothingIsExcludedThatNoLongerNeedsToBe(): void
     {
-        $code = dirname(__DIR__, 5) . '/code/';
+        $src = dirname(__DIR__, 4) . '/src/';
         $stale = [];
 
         foreach (self::NOT_YET as $excluded) {
-            // The list holds suffixes, the way the sweep matches them, so the vendor directory
-            // is not part of an entry and both have to be tried.
-            $file = null;
-            foreach (['Nebula/'] as $vendor) {
-                if (is_file($code . $vendor . $excluded)) {
-                    $file = $code . $vendor . $excluded;
-                    break;
-                }
-            }
+            // The list holds suffixes, the way the sweep matches them, relative to src/.
+            $file = is_file($src . $excluded) ? $src . $excluded : null;
 
             if ($file === null) {
                 $stale[] = $excluded . ' (no such file)';
@@ -149,7 +142,7 @@ class ColourStaysOutOfPhpTest extends TestCase
     {
         $files = [];
         $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($root . '/code', \FilesystemIterator::SKIP_DOTS)
+            new \RecursiveDirectoryIterator($root . '/src', \FilesystemIterator::SKIP_DOTS)
         );
 
         foreach ($iterator as $item) {
@@ -176,8 +169,8 @@ class ColourStaysOutOfPhpTest extends TestCase
      */
     private function relative(string $file): string
     {
-        $at = strpos($file, '/code/');
+        $at = strpos($file, '/src/');
 
-        return $at === false ? $file : substr($file, $at + 6);
+        return $at === false ? $file : substr($file, $at + 5);
     }
 }

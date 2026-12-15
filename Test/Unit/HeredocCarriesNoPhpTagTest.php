@@ -36,7 +36,7 @@ class HeredocCarriesNoPhpTagTest extends TestCase
     {
         $offenders = [];
 
-        foreach ($this->templates(dirname(__DIR__, 5)) as $file) {
+        foreach ($this->templates(dirname(__DIR__, 4)) as $file) {
             foreach ($this->heredocBodies($file) as $openedOn => $body) {
                 foreach ($this->phpTagsIn($body) as $offset => $tag) {
                     $line = $openedOn + substr_count(substr($body, 0, $offset), "\n");
@@ -113,7 +113,7 @@ class HeredocCarriesNoPhpTagTest extends TestCase
     {
         $files = [];
         $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($root . '/code', \FilesystemIterator::SKIP_DOTS)
+            new \RecursiveDirectoryIterator($root . '/src', \FilesystemIterator::SKIP_DOTS)
         );
 
         foreach ($iterator as $item) {
@@ -129,8 +129,8 @@ class HeredocCarriesNoPhpTagTest extends TestCase
 
     private function relative(string $file): string
     {
-        $at = strpos($file, '/code/');
+        $at = strpos($file, '/src/');
 
-        return $at === false ? $file : substr($file, $at + 6);
+        return $at === false ? $file : substr($file, $at + 5);
     }
 }

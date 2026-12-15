@@ -22,8 +22,8 @@ use PHPUnit\Framework\TestCase;
  */
 final class StandDownCoverageTest extends TestCase
 {
-    /** code/Nebula/Core/Test/Unit is five levels below the package root. */
-    private const PACKAGE_ROOT = __DIR__ . '/../../../../..';
+    /** src/module-nebula/Test/Unit is four levels below the package root. */
+    private const PACKAGE_ROOT = __DIR__ . '/../../../..';
 
     /**
      * Replacements that do not consult the interface, and why.
@@ -59,7 +59,7 @@ final class StandDownCoverageTest extends TestCase
                 continue;
             }
 
-            $file = self::PACKAGE_ROOT . '/code/' . str_replace('\\', '/', $nebulaClass) . '.php';
+            $file = self::sourceFileOf($nebulaClass, self::PACKAGE_ROOT . '/src');
             if (!is_file($file)) {
                 $undecided[] = sprintf('%s (replacing %s) has no source file.', $nebulaClass, $magentoClass);
                 continue;
@@ -103,7 +103,7 @@ final class StandDownCoverageTest extends TestCase
     {
         $found = [];
 
-        foreach (glob(self::PACKAGE_ROOT . '/code/Nebula/*/etc/{,adminhtml/}di.xml', GLOB_BRACE) ?: [] as $file) {
+        foreach (glob(self::PACKAGE_ROOT . '/src/*/etc/{,adminhtml/}di.xml', GLOB_BRACE) ?: [] as $file) {
             $xml = simplexml_load_string((string) file_get_contents($file));
             if ($xml === false) {
                 continue;
@@ -122,5 +122,24 @@ final class StandDownCoverageTest extends TestCase
         $this->assertNotEmpty($found, 'No preferences found — the glob is wrong, not the estate.');
 
         return $found;
+    }
+
+    /**
+     * The source file of a Nebula class in this monorepo. src/<dir> is named after the package's
+     * mirror, not its namespace, so the class is resolved through each package's PSR-4 entry.
+     */
+    private static function sourceFileOf(string $class, string $srcRoot): string
+    {
+        foreach (glob($srcRoot . '/*/composer.json') ?: [] as $manifest) {
+            $config = json_decode((string) file_get_contents($manifest), true);
+            foreach ((array) ($config['autoload']['psr-4'] ?? []) as $namespace => $path) {
+                if (str_starts_with($class, $namespace)) {
+                    return rtrim(dirname($manifest) . '/' . $path, '/') . '/'
+                        . str_replace('\\', '/', substr($class, strlen($namespace))) . '.php';
+                }
+            }
+        }
+
+        return $srcRoot . '/' . str_replace('\\', '/', $class) . '.php';
     }
 }

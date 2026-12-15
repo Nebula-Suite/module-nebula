@@ -128,7 +128,8 @@ class NoPhpTagsInsideHeredocTemplatesTest extends TestCase
     {
         $found = [];
 
-        foreach ([__DIR__ . '/../../../..', __DIR__ . '/../../../../../design'] as $root) {
+        // The monorepo's src/: every module package and the theme (which was design/).
+        foreach ([__DIR__ . '/../../..'] as $root) {
             $real = realpath($root);
 
             if ($real === false) {

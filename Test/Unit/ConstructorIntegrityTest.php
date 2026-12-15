@@ -257,7 +257,7 @@ final class ConstructorIntegrityTest extends TestCase
      */
     private function packageRoots(): array
     {
-        $self = dirname(__DIR__, 5);
+        $self = dirname(__DIR__, 4);
         $roots = [$self];
 
         foreach (glob(dirname($self) . '/*', GLOB_ONLYDIR) ?: [] as $sibling) {

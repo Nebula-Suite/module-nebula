@@ -32,30 +32,35 @@ final class RegistrationParityTest extends TestCase
      * one of these fail instead of passing quietly.
      */
     private const INTENTIONALLY_UNREGISTERED = [
-        'Nebula/CrudFixture',
+        'module-nebula-crud-fixture',
+        // Separately installed packages that were standalone repositories until the
+        // consolidation and are not part of nebula/admin. Registering them here would put them in
+        // every environment built from this loader, which is not what a nebula/admin install gets:
+        // the UI Bridge in particular must stay absent from the Free set it is tested without.
+        // Install them with `composer require` (path repository src/*) to work on them.
+        'module-nebula-ui-bridge',
+        'nebula-admin-skins',
     ];
 
     private function packageRoot(): string
     {
-        return dirname(__DIR__, 5);
+        return dirname(__DIR__, 4);
     }
 
     /**
-     * Module directories that ship as Magento modules (have etc/module.xml), as `Vendor/Module`.
+     * Package directories under `src/` that ship a Magento module (have etc/module.xml).
      *
-     * Every vendor under `code/`, not just Nebula. The package absorbed the passkey and
-     * theme-switcher modules on 2026-08-11 and they live under `code/Nebula/`; a glob
-     * hardcoded to one vendor would have reported full parity while the two newest modules in
-     * the package went unchecked.
+     * Every package under `src/`, whatever its vendor or directory name. Before the src/ layout
+     * the glob was `code/*\/*`, deliberately not hardcoded to one vendor, so the passkey and
+     * theme-switcher modules absorbed on 2026-08-11 could not go unchecked; `src/*` keeps that.
      *
      * @return list<string>
      */
     private function shippedModuleDirs(): array
     {
         $dirs = [];
-        foreach (glob($this->packageRoot() . '/code/*/*/etc/module.xml') ?: [] as $moduleXml) {
-            $moduleDir = dirname($moduleXml, 2);
-            $dirs[] = basename(dirname($moduleDir)) . '/' . basename($moduleDir);
+        foreach (glob($this->packageRoot() . '/src/*/etc/module.xml') ?: [] as $moduleXml) {
+            $dirs[] = basename(dirname($moduleXml, 2));
         }
         sort($dirs);
 
@@ -85,8 +90,8 @@ final class RegistrationParityTest extends TestCase
     {
         $dirs = [];
         foreach ($this->registeredPaths() as $path) {
-            if (preg_match('#^code/([^/]+)/([^/]+)/registration\.php$#', $path, $match)) {
-                $dirs[] = $match[1] . '/' . $match[2];
+            if (preg_match('#^src/([^/]+)/registration\.php$#', $path, $match)) {
+                $dirs[] = $match[1];
             }
         }
         sort($dirs);
@@ -151,7 +156,7 @@ final class RegistrationParityTest extends TestCase
         // rather than leaving a stale name that hides a future real gap.
         foreach (self::INTENTIONALLY_UNREGISTERED as $module) {
             $this->assertDirectoryExists(
-                $this->packageRoot() . '/code/' . $module,
+                $this->packageRoot() . '/src/' . $module,
                 "Intentionally-unregistered module '$module' no longer exists; remove it from "
                 . 'INTENTIONALLY_UNREGISTERED.'
             );
