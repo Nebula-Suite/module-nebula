@@ -11,9 +11,9 @@ use Magento\Backend\Model\Menu\Config as MenuConfig;
 use Magento\Backend\Model\Menu\Filter\IteratorFactory;
 use Magento\Backend\Model\Menu\Item;
 use Magento\Backend\Model\UrlInterface as BackendUrlInterface;
-use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\Route\ConfigInterface as RouteConfigInterface;
 use Magento\Framework\Locale\ResolverInterface as LocaleResolverInterface;
+use Nebula\Core\Api\V1\MenuPositionResolverInterface;
 use Nebula\Core\Model\Config\Source\MenuPosition;
 use Nebula\Core\Model\Menu\MenuIconRegistry;
 use Nebula\Menu\Model\PinnedItems;
@@ -21,6 +21,17 @@ use Nebula\Menu\Model\PinnedItems;
 class Menu extends \Magento\Backend\Block\Menu
 {
     private const NEBULA_PACKAGE = 'nebula/admin';
+
+    private const DEFAULT_TEMPLATE = 'Magento_Backend::menu.phtml';
+
+    private const POSITION_TEMPLATES = [
+        MenuPosition::SIDEBAR => self::DEFAULT_TEMPLATE,
+        MenuPosition::TOP => 'Magento_Backend::menu_horizontal.phtml',
+        MenuPosition::MAGENTO => 'Magento_Backend::menu_magento.phtml',
+    ];
+
+    /** @var array<string, string> position => template, the core three plus whatever di adds */
+    private array $positionTemplates;
 
     /** @var array<string, int>|null memoised menu badge counts */
     private ?array $menuBadges = null;
@@ -32,10 +43,11 @@ class Menu extends \Magento\Backend\Block\Menu
         Session $authSession,
         MenuConfig $menuConfig,
         LocaleResolverInterface $localeResolver,
-        private readonly ScopeConfigInterface $scopeConfig,
+        private readonly MenuPositionResolverInterface $positionResolver,
         private readonly PinnedItems $pinnedItems,
         private readonly MenuIconRegistry $iconRegistry,
         private readonly array $badgeProviders = [],
+        array $positionTemplates = [],
         array $data = [],
         ?\Magento\Backend\Block\MenuItemChecker $menuItemChecker = null,
         ?\Magento\Backend\Block\AnchorRenderer $anchorRenderer = null,
@@ -53,21 +65,16 @@ class Menu extends \Magento\Backend\Block\Menu
             $anchorRenderer,
             $routeConfig
         );
+        $this->positionTemplates = array_replace(self::POSITION_TEMPLATES, $positionTemplates);
     }
 
     protected function _beforeToHtml(): self
     {
-        $position = $this->scopeConfig->getValue('nebula/theme/menu_position') ?: MenuPosition::SIDEBAR;
-
-        // This block is the authoritative switch: it forces the template from
-        // menu_position, overriding whatever a layout handle set. Every position
-        // needs a case here — a new value that only ships a layout handle would
-        // still render as the sidebar, because the default arm wins.
-        $expectedTemplate = match ($position) {
-            MenuPosition::TOP => 'Magento_Backend::menu_horizontal.phtml',
-            MenuPosition::MAGENTO => 'Magento_Backend::menu_magento.phtml',
-            default => 'Magento_Backend::menu.phtml',
-        };
+        // This block is the authoritative switch: it forces the template from the resolved
+        // position, overriding whatever a layout handle set. Every position needs an entry in
+        // `positionTemplates`: a new value that only ships a layout handle would still render as
+        // the sidebar, because the default wins.
+        $expectedTemplate = $this->positionTemplates[$this->positionResolver->getPosition()] ?? self::DEFAULT_TEMPLATE;
 
         if ((string) $this->getTemplate() !== $expectedTemplate) {
             $this->setTemplate($expectedTemplate);
@@ -99,8 +106,7 @@ class Menu extends \Magento\Backend\Block\Menu
         // The rendered template depends on menu_position (_beforeToHtml), but the
         // parent key does not encode it — so a mode switch would keep serving the
         // previously rendered menu until an unrelated cache flush. Fold it in.
-        $menuPosition = $this->scopeConfig->getValue('nebula/theme/menu_position') ?: MenuPosition::SIDEBAR;
-        $info[] = 'menupos:' . $menuPosition;
+        $info[] = 'menupos:' . $this->positionResolver->getPosition();
         // The parent key encodes the active item the CONTROLLER declared, and
         // getNebulaMenuData() may resolve a different one from the requested URL
         // (see resolveActiveItemByUrl). Order view and invoice view both declare

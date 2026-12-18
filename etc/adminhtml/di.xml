@@ -4,6 +4,7 @@
     xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd"
 >
     <preference for="Magento\Backend\Block\Menu" type="Nebula\Core\Block\Menu" />
+    <preference for="Nebula\Core\Api\V1\MenuPositionResolverInterface" type="Nebula\Core\Model\Menu\ConfigMenuPositionResolver" />
     <preference for="Magento\Config\Block\System\Config\Form\Field" type="Nebula\Core\Block\Config\Form\Field" />
     <preference
         for="Magento\Config\Block\System\Config\Form\Fieldset"

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Nebula\Core\Plugin;
 
-use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\View\Model\Layout\Merge;
+use Nebula\Core\Api\V1\MenuPositionResolverInterface;
 use Nebula\Core\Model\Config\Source\MenuPosition;
 
 /**
@@ -19,7 +19,7 @@ class SwapPageLayoutForTopMenu
     ];
 
     public function __construct(
-        private readonly ScopeConfigInterface $scopeConfig,
+        private readonly MenuPositionResolverInterface $positionResolver,
     ) {
     }
 
@@ -29,9 +29,7 @@ class SwapPageLayoutForTopMenu
             return $result;
         }
 
-        $position = $this->scopeConfig->getValue('nebula/theme/menu_position') ?: MenuPosition::SIDEBAR;
-
-        if ($position !== MenuPosition::TOP) {
+        if ($this->positionResolver->getPosition() !== MenuPosition::TOP) {
             return $result;
         }
 

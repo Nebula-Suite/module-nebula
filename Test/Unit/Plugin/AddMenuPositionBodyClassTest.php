@@ -10,6 +10,7 @@ use Magento\Framework\View\Page\Config as PageConfig;
 use Magento\Framework\View\Result\Page as ResultPage;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Nebula\Core\Model\Menu\ConfigMenuPositionResolver;
 use Nebula\Core\Plugin\AddMenuPositionBodyClass;
 
 /**
@@ -39,7 +40,7 @@ final class AddMenuPositionBodyClassTest extends TestCase
         $page = $this->createMock(ResultPage::class);
         $page->method('getConfig')->willReturn($this->pageConfig);
 
-        (new AddMenuPositionBodyClass($scopeConfig))
+        (new AddMenuPositionBodyClass(new ConfigMenuPositionResolver($scopeConfig)))
             ->beforeRenderResult($page, $this->createMock(ResponseInterface::class));
     }
 

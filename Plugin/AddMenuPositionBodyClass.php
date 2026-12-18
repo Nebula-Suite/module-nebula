@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace Nebula\Core\Plugin;
 
-use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\ResponseInterface;
 use Magento\Framework\View\Page\Config as PageConfig;
 use Magento\Framework\View\Result\Page as ResultPage;
-use Nebula\Core\Model\Config\Source\MenuPosition;
-use Nebula\Core\Model\Config\Theme;
+use Nebula\Core\Api\V1\MenuPositionResolverInterface;
 
 /**
  * Marks the admin body with the configured menu position, as a class and as an attribute.
@@ -33,7 +31,7 @@ use Nebula\Core\Model\Config\Theme;
 class AddMenuPositionBodyClass
 {
     public function __construct(
-        private readonly ScopeConfigInterface $scopeConfig,
+        private readonly MenuPositionResolverInterface $positionResolver,
     ) {
     }
 
@@ -44,8 +42,7 @@ class AddMenuPositionBodyClass
      */
     public function beforeRenderResult(ResultPage $subject, ResponseInterface $response): void
     {
-        $position = $this->scopeConfig->getValue(Theme::XML_PATH_MENU_POSITION) ?: MenuPosition::SIDEBAR;
-        $marker = 'nebula-menu-' . $position;
+        $marker = 'nebula-menu-' . $this->positionResolver->getPosition();
 
         // The page's own config, taken off the result being rendered rather than from the object
         // manager: the class has to land on the instance this page will render, and a second shared

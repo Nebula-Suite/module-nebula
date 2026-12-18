@@ -7,7 +7,7 @@ namespace Nebula\Core\Test\Unit\Block;
 use Composer\InstalledVersions;
 use Magento\Backend\Model\Menu;
 use Magento\Backend\Model\Menu\Config as MenuConfig;
-use Magento\Framework\App\Config\ScopeConfigInterface;
+use Nebula\Core\Api\V1\MenuPositionResolverInterface;
 use Magento\Framework\App\ObjectManager as AppObjectManager;
 use Magento\Framework\App\Route\ConfigInterface as RouteConfigInterface;
 use Magento\Framework\ObjectManagerInterface;
@@ -122,8 +122,8 @@ class MenuVersionLabelTest extends TestCase
     {
         $helper = new UnitObjectManagerHelper($this);
 
-        $scopeConfig = $this->createStub(ScopeConfigInterface::class);
-        $scopeConfig->method('getValue')->willReturn(null);
+        $positionResolver = $this->createStub(MenuPositionResolverInterface::class);
+        $positionResolver->method('getPosition')->willReturn('sidebar');
 
         // Core declares getUser() only in a docblock, so the double is what makes it mockable.
         $user = $this->createStub(User::class);
@@ -153,7 +153,7 @@ class MenuVersionLabelTest extends TestCase
             'authSession' => $authSession,
             'menuConfig' => $menuConfig,
             'localeResolver' => $locale,
-            'scopeConfig' => $scopeConfig,
+            'positionResolver' => $positionResolver,
         ]);
     }
 }
