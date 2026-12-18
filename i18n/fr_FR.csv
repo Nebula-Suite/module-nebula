@@ -1,5 +1,7 @@
 "Disable the MageOS modules.","Désactivez les modules MageOS."
 "These modules add admin screens and menu items that Nebula does not support or style, and no Nebula module depends on them.","Ces modules ajoutent des écrans et des entrées de menu d’administration que Nebula ne prend pas en charge ni ne met en forme, et aucun module Nebula n’en dépend."
 "Run this, then clear the cache:","Exécutez cette commande, puis videz le cache :"
+"Heading","Titre"
+"Text alignment","Alignement du texte"
 "Pin %1","Épingler %1"
 "Unpin %1","Désépingler %1"

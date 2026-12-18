@@ -35,5 +35,7 @@ Settings,Settings
 "Disable the MageOS modules.","Disable the MageOS modules."
 "These modules add admin screens and menu items that Nebula does not support or style, and no Nebula module depends on them.","These modules add admin screens and menu items that Nebula does not support or style, and no Nebula module depends on them."
 "Run this, then clear the cache:","Run this, then clear the cache:"
+"Heading","Heading"
+"Text alignment","Text alignment"
 "Pin %1","Pin %1"
 "Unpin %1","Unpin %1"

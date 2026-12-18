@@ -1,5 +1,7 @@
 "Disable the MageOS modules.","Schakel de MageOS modules uit."
 "These modules add admin screens and menu items that Nebula does not support or style, and no Nebula module depends on them.","Deze modules voegen adminschermen en menu-items toe die Nebula niet ondersteunt of opmaakt, en geen enkele Nebula module is ervan afhankelijk."
 "Run this, then clear the cache:","Voer dit uit en leeg daarna de cache:"
+"Heading","Koptekst"
+"Text alignment","Tekstuitlijning"
 "Pin %1","Zet %1 vast"
 "Unpin %1","Maak %1 los"
