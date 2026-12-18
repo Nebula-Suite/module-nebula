@@ -1,3 +1,5 @@
 "Disable the MageOS modules.","Deaktivieren Sie die MageOS Module."
 "These modules add admin screens and menu items that Nebula does not support or style, and no Nebula module depends on them.","Diese Module fügen Admin-Seiten und Menüeinträge hinzu, die Nebula weder unterstützt noch gestaltet, und kein Nebula Modul hängt von ihnen ab."
 "Run this, then clear the cache:","Führen Sie dies aus und leeren Sie anschließend den Cache:"
+"Pin %1","%1 anheften"
+"Unpin %1","%1 lösen"
