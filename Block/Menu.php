@@ -18,6 +18,18 @@ use Nebula\Core\Model\Config\Source\MenuPosition;
 use Nebula\Core\Model\Menu\MenuIconRegistry;
 use Nebula\Menu\Model\PinnedItems;
 
+/**
+ * @phpstan-type MenuNode array{
+ *     id: string,
+ *     title: string,
+ *     url: string,
+ *     hasChildren: bool,
+ *     isActive: bool,
+ *     isActiveParent: bool,
+ *     badge: int|null,
+ *     children: list<array<string, mixed>>
+ * }
+ */
 class Menu extends \Magento\Backend\Block\Menu
 {
     private const NEBULA_PACKAGE = 'nebula/admin';
@@ -160,7 +172,16 @@ class Menu extends \Magento\Backend\Block\Menu
     /**
      * Get menu tree + pinned items data for the template.
      *
-     * @return array{items: list<array>, activeParents: list<string>, activeId: string, pinnedItems: list<array>, pinnedIds: list<string>, pinUrl: string}
+     * Stable under the `Api\V1` policy: after plugins may remap it, so a change to this shape is breaking.
+     *
+     * @return array{
+     *     items: list<MenuNode>,
+     *     activeParents: list<string>,
+     *     activeId: string,
+     *     pinnedItems: list<MenuNode>,
+     *     pinnedIds: list<string>,
+     *     pinUrl: string
+     * }
      */
     public function getNebulaMenuData(): array
     {
