@@ -144,6 +144,14 @@ $paletteScript = <<<'SCRIPT'
                     };
                     window.addEventListener('keydown', this._onKey);
 
+                    // Public API for other modules, so none has to fake the keydown.
+                    /** Opens the palette on `nebula:command-palette:open`. */
+                    this._onOpen = function() { self.open(); };
+                    /** Closes the palette on `nebula:command-palette:close`. */
+                    this._onClose = function() { self.close(); };
+                    window.addEventListener('nebula:command-palette:open', this._onOpen);
+                    window.addEventListener('nebula:command-palette:close', this._onClose);
+
                     // Watched rather than bound to @input, so the search is driven by the value
                     // actually in the model. An input handler runs alongside x-model's own and
                     // would be reading `query` on the assumption it had already been written.
@@ -152,6 +160,8 @@ $paletteScript = <<<'SCRIPT'
 
                 destroy: function() {
                     window.removeEventListener('keydown', this._onKey);
+                    window.removeEventListener('nebula:command-palette:open', this._onOpen);
+                    window.removeEventListener('nebula:command-palette:close', this._onClose);
                     this.cancel();
                 },
 
