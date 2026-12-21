@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add `PaletteItemFilterInterface` and the `itemFilters` argument of the command palette view model, so a module can narrow or replace the page entries per admin after the ACL pass.
+
 ## [1.0.0] - Initial release
 
 Initial release of `nebula/module-core`.

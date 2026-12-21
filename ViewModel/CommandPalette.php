@@ -15,6 +15,7 @@ use Magento\Config\Model\Config\Structure\Element\AbstractComposite;
 use Magento\Framework\AuthorizationInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Nebula\Component\Model\Selection\SelectionSourceRegistry;
+use Nebula\Core\Api\V1\PaletteItemFilterInterface;
 
 /**
  * Every admin page the current user can open, flattened for the Cmd-K palette.
@@ -126,6 +127,7 @@ class CommandPalette implements ArgumentInterface
     /**
      * @param array<string, string> $recordSources selection-source alias => group label
      * @param array<string, string> $recordPrefixes selection-source alias => limiter keyword
+     * @param array<string, PaletteItemFilterInterface> $itemFilters run in key order after the ACL pass
      */
     public function __construct(
         private readonly MenuConfig $menuConfig,
@@ -136,7 +138,8 @@ class CommandPalette implements ArgumentInterface
         private readonly AuthorizationInterface $authorization,
         private readonly AuthSession $authSession,
         private readonly array $recordSources = [],
-        private readonly array $recordPrefixes = []
+        private readonly array $recordPrefixes = [],
+        private readonly array $itemFilters = []
     ) {
     }
 
@@ -149,6 +152,7 @@ class CommandPalette implements ArgumentInterface
             $this->items = [];
             $this->collect($this->menuConfig->getMenu(), [], $this->items);
             $this->collectConfig($this->items);
+            $this->items = $this->applyItemFilters($this->items);
         }
 
         return $this->items;
@@ -228,6 +232,29 @@ class CommandPalette implements ArgumentInterface
             ],
             JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR
         );
+    }
+
+    /**
+     * Runs the registered filters in key order, so the result does not depend on module load order.
+     *
+     * @param array<int, array{label: string, path: string, url: string}> $items
+     * @return array<int, array{label: string, path: string, url: string}>
+     */
+    private function applyItemFilters(array $items): array
+    {
+        $filters = $this->itemFilters;
+        ksort($filters, SORT_STRING);
+
+        $user = $this->authSession->getUser();
+        $userId = $user !== null ? (int) $user->getId() : 0;
+
+        foreach ($filters as $filter) {
+            if ($filter instanceof PaletteItemFilterInterface) {
+                $items = array_values($filter->filter($items, $userId));
+            }
+        }
+
+        return $items;
     }
 
     /**

@@ -20,6 +20,7 @@ use PHPUnit\Framework\TestCase;
 use Nebula\Core\ViewModel\CommandPalette;
 use Nebula\Component\Api\V1\SelectionSourceInterface;
 use Nebula\Component\Model\Selection\SelectionSourceRegistry;
+use Nebula\Core\Api\V1\PaletteItemFilterInterface;
 
 /**
  * Flattening rules for the Cmd-K palette.
@@ -576,5 +577,128 @@ class CommandPaletteTest extends TestCase
         );
 
         self::assertSame('', $palette->getStorageKey());
+    }
+
+    /**
+     * @param array<string, PaletteItemFilterInterface> $filters
+     */
+    private function filteredPalette(array $filters, ?int $userId = 7): CommandPalette
+    {
+        $config = $this->createMock(MenuConfig::class);
+        $config->method('getMenu')->willReturn($this->menu([
+            $this->item('Orders', 'https://admin/orders/'),
+            $this->item('Products', 'https://admin/products/'),
+            $this->item('Cache', 'https://admin/cache/'),
+        ]));
+        $factory = $this->createMock(IteratorFactory::class);
+        $factory->method('create')->willReturnCallback(static fn (array $a) => $a['iterator']);
+
+        return new CommandPalette(
+            $config,
+            $factory,
+            $this->structure([]),
+            $this->urlBuilder(),
+            $this->registry([]),
+            $this->authorization([]),
+            $this->session($userId),
+            [],
+            [],
+            $filters
+        );
+    }
+
+    private function dropping(string $label, ?array &$seenUser = null): PaletteItemFilterInterface
+    {
+        return new class ($label, $seenUser) implements PaletteItemFilterInterface {
+            public function __construct(private readonly string $label, private ?array &$seen)
+            {
+            }
+
+            public function filter(array $items, int $adminUserId): array
+            {
+                $this->seen[] = $adminUserId;
+
+                return array_filter($items, fn (array $i): bool => $i['label'] !== $this->label);
+            }
+        };
+    }
+
+    public function testWithoutFiltersTheListIsUntouched(): void
+    {
+        self::assertSame(
+            ['Orders', 'Products', 'Cache'],
+            array_column($this->filteredPalette([])->getItems(), 'label')
+        );
+    }
+
+    public function testAFilterRemovesEntriesAndTheListStaysSequential(): void
+    {
+        $items = $this->filteredPalette(['a' => $this->dropping('Products')])->getItems();
+
+        self::assertSame([0, 1], array_keys($items));
+        self::assertSame(['Orders', 'Cache'], array_column($items, 'label'));
+    }
+
+    public function testFiltersRunInKeyOrderWhateverTheDeclarationOrder(): void
+    {
+        $replace = new class implements PaletteItemFilterInterface {
+            public function filter(array $items, int $adminUserId): array
+            {
+                return [['label' => 'Only', 'path' => '', 'url' => 'https://admin/only/']];
+            }
+        };
+
+        // "b" replaces the list, "a" runs first and sees all three entries.
+        $seen = [];
+        $first = new class ($seen) implements PaletteItemFilterInterface {
+            public function __construct(private array &$seen)
+            {
+            }
+
+            public function filter(array $items, int $adminUserId): array
+            {
+                $this->seen[] = count($items);
+
+                return $items;
+            }
+        };
+
+        $items = $this->filteredPalette(['b' => $replace, 'a' => $first])->getItems();
+
+        self::assertSame([3], $seen);
+        self::assertSame(['Only'], array_column($items, 'label'));
+    }
+
+    public function testFiltersReceiveTheCurrentAdminId(): void
+    {
+        $seen = [];
+        $this->filteredPalette(['a' => $this->dropping('Cache', $seen)], 42)->getItems();
+        self::assertSame([42], $seen);
+
+        $seen = [];
+        $this->filteredPalette(['a' => $this->dropping('Cache', $seen)], null)->getItems();
+        self::assertSame([0], $seen);
+    }
+
+    public function testFiltersRunOncePerRequest(): void
+    {
+        $seen = [];
+        $palette = $this->filteredPalette(['a' => $this->dropping('Cache', $seen)]);
+        $palette->getItems();
+        $palette->getItems();
+
+        self::assertCount(1, $seen);
+    }
+
+    public function testTheShippedConfigCarriesTheFilteredList(): void
+    {
+        $decoded = json_decode(
+            $this->filteredPalette(['a' => $this->dropping('Orders')])->getConfigJson(),
+            true,
+            512,
+            JSON_THROW_ON_ERROR
+        );
+
+        self::assertSame(['Products', 'Cache'], array_column($decoded['items'], 'label'));
     }
 }
