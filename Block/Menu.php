@@ -13,6 +13,7 @@ use Magento\Backend\Model\Menu\Item;
 use Magento\Backend\Model\UrlInterface as BackendUrlInterface;
 use Magento\Framework\App\Route\ConfigInterface as RouteConfigInterface;
 use Magento\Framework\Locale\ResolverInterface as LocaleResolverInterface;
+use Nebula\Core\Api\V1\MenuCacheKeyPartProviderInterface;
 use Nebula\Core\Api\V1\MenuPositionResolverInterface;
 use Nebula\Core\Model\Config\Source\MenuPosition;
 use Nebula\Core\Model\Menu\MenuIconRegistry;
@@ -60,6 +61,7 @@ class Menu extends \Magento\Backend\Block\Menu
         private readonly MenuIconRegistry $iconRegistry,
         private readonly array $badgeProviders = [],
         array $positionTemplates = [],
+        private readonly array $cacheKeyProviders = [],
         array $data = [],
         ?\Magento\Backend\Block\MenuItemChecker $menuItemChecker = null,
         ?\Magento\Backend\Block\AnchorRenderer $anchorRenderer = null,
@@ -127,7 +129,32 @@ class Menu extends \Magento\Backend\Block\Menu
         // the order page lit Invoices. Fold in what actually gets rendered.
         $info[] = 'activeurl:' . $this->resolveActiveItemByUrl($this->getMenuModel());
 
-        return $info;
+        return array_merge($info, $this->getProvidedCacheKeyParts());
+    }
+
+    /**
+     * Key parts from `cacheKeyProviders`, in argument name order so the key does not depend on the
+     * order modules were loaded in.
+     *
+     * @return list<string>
+     */
+    private function getProvidedCacheKeyParts(): array
+    {
+        $providers = $this->cacheKeyProviders;
+        ksort($providers);
+
+        $parts = [];
+        foreach ($providers as $name => $provider) {
+            if (!$provider instanceof MenuCacheKeyPartProviderInterface) {
+                continue;
+            }
+            $part = $provider->getCacheKeyPart();
+            if ($part !== '') {
+                $parts[] = $name . ':' . $part;
+            }
+        }
+
+        return $parts;
     }
 
     /**
