@@ -12,6 +12,7 @@ use Magento\Backend\Model\Menu\Item;
 use Magento\Backend\Model\UrlInterface;
 use Magento\Config\Model\Config\Structure;
 use Magento\Config\Model\Config\Structure\Element\AbstractComposite;
+use Magento\Framework\App\Route\ConfigInterface as RouteConfig;
 use Magento\Framework\AuthorizationInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Nebula\Component\Model\Selection\SelectionSourceRegistry;
@@ -137,6 +138,7 @@ class CommandPalette implements ArgumentInterface
         private readonly SelectionSourceRegistry $selectionSources,
         private readonly AuthorizationInterface $authorization,
         private readonly AuthSession $authSession,
+        private readonly RouteConfig $routeConfig,
         private readonly array $recordSources = [],
         private readonly array $recordPrefixes = [],
         private readonly array $itemFilters = []
@@ -281,7 +283,7 @@ class CommandPalette implements ArgumentInterface
                 continue;
             }
 
-            $url = (string) $item->getUrl();
+            $url = $this->withSecretKey((string) $item->getUrl());
 
             // A branch with no children left after ACL filtering, or a label-only
             // entry. Nothing to navigate to, so nothing to offer.
@@ -295,6 +297,30 @@ class CommandPalette implements ArgumentInterface
                 'url' => $url,
             ];
         }
+    }
+
+    /**
+     * Replaces the secret key placeholder in a menu item URL with this session's key.
+     *
+     * `Menu\Item::getUrl()` returns `key/$route/controller/action$`, so core can cache the menu HTML
+     * across sessions; only {@see \Magento\Backend\Block\Menu} fills it in. A URL that keeps the
+     * placeholder is redirected to the startup page.
+     *
+     * @param string $url
+     * @return string
+     */
+    private function withSecretKey(string $url): string
+    {
+        return (string) preg_replace_callback(
+            '#/' . UrlInterface::SECRET_KEY_PARAM_NAME . '/\$([^/$]+)/([^/$]+)/([^/$]+)\$#',
+            fn (array $match): string => '/' . UrlInterface::SECRET_KEY_PARAM_NAME . '/'
+                . $this->urlBuilder->getSecretKey(
+                    $this->routeConfig->getRouteByFrontName($match[1]) ?: $match[1],
+                    $match[2],
+                    $match[3]
+                ),
+            $url
+        );
     }
 
     /**

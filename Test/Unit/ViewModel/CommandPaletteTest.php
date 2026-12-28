@@ -14,8 +14,10 @@ use Magento\Config\Model\Config\Structure;
 use Magento\Config\Model\Config\Structure\Element\Group;
 use Magento\Config\Model\Config\Structure\Element\Section;
 use Magento\Config\Model\Config\Structure\Element\Tab;
+use Magento\Framework\App\Route\ConfigInterface as RouteConfig;
 use Magento\Framework\AuthorizationInterface;
 use Magento\User\Model\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Nebula\Core\ViewModel\CommandPalette;
 use Nebula\Component\Api\V1\SelectionSourceInterface;
@@ -95,7 +97,8 @@ class CommandPaletteTest extends TestCase
             $this->urlBuilder(),
             $this->registry([]),
             $this->authorization([]),
-            $this->session(7)
+            $this->session(7),
+            $this->routeConfig()
         );
     }
 
@@ -213,8 +216,23 @@ class CommandPaletteTest extends TestCase
                 ? 'https://admin/' . $route . '/section/' . $params['section'] . '/'
                 : 'https://admin/' . $route . '/'
         );
+        $url->method('getSecretKey')->willReturnCallback(
+            static fn (string $route, string $controller, string $action): string
+                => 'hash-' . $route . '-' . $controller . '-' . $action
+        );
 
         return $url;
+    }
+
+    /** Knows one route whose id differs from its front name: `shopfront` is route `shop_route`. */
+    private function routeConfig(): RouteConfig
+    {
+        $config = $this->createMock(RouteConfig::class);
+        $config->method('getRouteByFrontName')->willReturnCallback(
+            static fn (string $frontName): string|false => $frontName === 'shopfront' ? 'shop_route' : false
+        );
+
+        return $config;
     }
 
     /** A palette with no menu at all, so only the config half is under test. */
@@ -233,7 +251,8 @@ class CommandPaletteTest extends TestCase
             $this->urlBuilder(),
             $this->registry([]),
             $this->authorization([]),
-            $this->session(7)
+            $this->session(7),
+            $this->routeConfig()
         );
     }
 
@@ -267,6 +286,7 @@ class CommandPaletteTest extends TestCase
             $this->registry($registered),
             $this->authorization($denied),
             $this->session(7),
+            $this->routeConfig(),
             $declared,
             $prefixes
         );
@@ -315,6 +335,35 @@ class CommandPaletteTest extends TestCase
         self::assertSame(['Real'], array_column($palette->getItems(), 'label'));
     }
 
+    #[DataProvider('menuUrls')]
+    public function testAMenuUrlCarriesTheSessionsSecretKey(string $menuUrl, string $expected): void
+    {
+        $palette = $this->palette($this->menu([$this->item('Blocks', $menuUrl)]));
+
+        self::assertSame([$expected], array_column($palette->getItems(), 'url'));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function menuUrls(): array
+    {
+        return [
+            'placeholder' => [
+                'https://admin/cms/block/index/key/$cms/block/index$/',
+                'https://admin/cms/block/index/key/hash-cms-block-index/',
+            ],
+            'placeholder naming a front name' => [
+                'https://admin/shopfront/item/index/key/$shopfront/item/index$/',
+                'https://admin/shopfront/item/index/key/hash-shop_route-item-index/',
+            ],
+            'secret keys off' => [
+                'https://admin/cms/block/',
+                'https://admin/cms/block/',
+            ],
+        ];
+    }
+
     public function testTheFlattenedListIsMemoised(): void
     {
         $config = $this->createMock(MenuConfig::class);
@@ -334,7 +383,8 @@ class CommandPaletteTest extends TestCase
             $this->urlBuilder(),
             $this->registry([]),
             $this->authorization([]),
-            $this->session(7)
+            $this->session(7),
+            $this->routeConfig()
         );
 
         $palette->getItems();
@@ -573,7 +623,8 @@ class CommandPaletteTest extends TestCase
             $this->urlBuilder(),
             $this->registry([]),
             $this->authorization([]),
-            $this->session(null)
+            $this->session(null),
+            $this->routeConfig()
         );
 
         self::assertSame('', $palette->getStorageKey());
@@ -601,6 +652,7 @@ class CommandPaletteTest extends TestCase
             $this->registry([]),
             $this->authorization([]),
             $this->session($userId),
+            $this->routeConfig(),
             [],
             [],
             $filters

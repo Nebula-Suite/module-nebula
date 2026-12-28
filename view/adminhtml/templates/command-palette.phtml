@@ -366,9 +366,9 @@ $paletteScript = <<<'SCRIPT'
                     };
                 },
 
-                // A page URL without origin, the `/key/…/` segment (a per-session hash, or the
-                // `$route$` placeholder the menu ships; either way not part of the page) or trailing default `index`
-                // segments, so `customer/index/index` and the `customer/` the browser shows match.
+                // A page URL without origin, the `/key/…/` segment (a per-session hash, not part of the
+                // page) or trailing default `index` segments, so `customer/index/index` and the
+                // `customer/` the browser shows match.
                 pageKey: function(url) {
                     var a = document.createElement('a');
                     a.href = url;
