@@ -12,9 +12,11 @@ use Magento\Backend\Model\Menu\Item;
 use Magento\Backend\Model\UrlInterface;
 use Magento\Config\Model\Config\Structure;
 use Magento\Config\Model\Config\Structure\Element\AbstractComposite;
+use Magento\Framework\App\Route\ConfigInterface as RouteConfig;
 use Magento\Framework\AuthorizationInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Nebula\Component\Model\Selection\SelectionSourceRegistry;
+use Nebula\Core\Api\V1\PaletteItemFilterInterface;
 
 /**
  * Every admin page the current user can open, flattened for the Cmd-K palette.
@@ -126,6 +128,7 @@ class CommandPalette implements ArgumentInterface
     /**
      * @param array<string, string> $recordSources selection-source alias => group label
      * @param array<string, string> $recordPrefixes selection-source alias => limiter keyword
+     * @param array<string, PaletteItemFilterInterface> $itemFilters run in key order after the ACL pass
      */
     public function __construct(
         private readonly MenuConfig $menuConfig,
@@ -135,8 +138,10 @@ class CommandPalette implements ArgumentInterface
         private readonly SelectionSourceRegistry $selectionSources,
         private readonly AuthorizationInterface $authorization,
         private readonly AuthSession $authSession,
+        private readonly RouteConfig $routeConfig,
         private readonly array $recordSources = [],
-        private readonly array $recordPrefixes = []
+        private readonly array $recordPrefixes = [],
+        private readonly array $itemFilters = []
     ) {
     }
 
@@ -149,6 +154,7 @@ class CommandPalette implements ArgumentInterface
             $this->items = [];
             $this->collect($this->menuConfig->getMenu(), [], $this->items);
             $this->collectConfig($this->items);
+            $this->items = $this->applyItemFilters($this->items);
         }
 
         return $this->items;
@@ -231,6 +237,29 @@ class CommandPalette implements ArgumentInterface
     }
 
     /**
+     * Runs the registered filters in key order, so the result does not depend on module load order.
+     *
+     * @param array<int, array{label: string, path: string, url: string}> $items
+     * @return array<int, array{label: string, path: string, url: string}>
+     */
+    private function applyItemFilters(array $items): array
+    {
+        $filters = $this->itemFilters;
+        ksort($filters, SORT_STRING);
+
+        $user = $this->authSession->getUser();
+        $userId = $user !== null ? (int) $user->getId() : 0;
+
+        foreach ($filters as $filter) {
+            if ($filter instanceof PaletteItemFilterInterface) {
+                $items = array_values($filter->filter($items, $userId));
+            }
+        }
+
+        return $items;
+    }
+
+    /**
      * @param array<int, string> $trail
      * @param array<int, array{label: string, path: string, url: string}> $out
      */
@@ -254,7 +283,7 @@ class CommandPalette implements ArgumentInterface
                 continue;
             }
 
-            $url = (string) $item->getUrl();
+            $url = $this->withSecretKey((string) $item->getUrl());
 
             // A branch with no children left after ACL filtering, or a label-only
             // entry. Nothing to navigate to, so nothing to offer.
@@ -268,6 +297,30 @@ class CommandPalette implements ArgumentInterface
                 'url' => $url,
             ];
         }
+    }
+
+    /**
+     * Replaces the secret key placeholder in a menu item URL with this session's key.
+     *
+     * `Menu\Item::getUrl()` returns `key/$route/controller/action$`, so core can cache the menu HTML
+     * across sessions; only {@see \Magento\Backend\Block\Menu} fills it in. A URL that keeps the
+     * placeholder is redirected to the startup page.
+     *
+     * @param string $url
+     * @return string
+     */
+    private function withSecretKey(string $url): string
+    {
+        return (string) preg_replace_callback(
+            '#/' . UrlInterface::SECRET_KEY_PARAM_NAME . '/\$([^/$]+)/([^/$]+)/([^/$]+)\$#',
+            fn (array $match): string => '/' . UrlInterface::SECRET_KEY_PARAM_NAME . '/'
+                . $this->urlBuilder->getSecretKey(
+                    $this->routeConfig->getRouteByFrontName($match[1]) ?: $match[1],
+                    $match[2],
+                    $match[3]
+                ),
+            $url
+        );
     }
 
     /**

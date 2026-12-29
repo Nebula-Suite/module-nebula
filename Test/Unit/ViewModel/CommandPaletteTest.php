@@ -14,12 +14,15 @@ use Magento\Config\Model\Config\Structure;
 use Magento\Config\Model\Config\Structure\Element\Group;
 use Magento\Config\Model\Config\Structure\Element\Section;
 use Magento\Config\Model\Config\Structure\Element\Tab;
+use Magento\Framework\App\Route\ConfigInterface as RouteConfig;
 use Magento\Framework\AuthorizationInterface;
 use Magento\User\Model\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Nebula\Core\ViewModel\CommandPalette;
 use Nebula\Component\Api\V1\SelectionSourceInterface;
 use Nebula\Component\Model\Selection\SelectionSourceRegistry;
+use Nebula\Core\Api\V1\PaletteItemFilterInterface;
 
 /**
  * Flattening rules for the Cmd-K palette.
@@ -94,7 +97,8 @@ class CommandPaletteTest extends TestCase
             $this->urlBuilder(),
             $this->registry([]),
             $this->authorization([]),
-            $this->session(7)
+            $this->session(7),
+            $this->routeConfig()
         );
     }
 
@@ -212,8 +216,23 @@ class CommandPaletteTest extends TestCase
                 ? 'https://admin/' . $route . '/section/' . $params['section'] . '/'
                 : 'https://admin/' . $route . '/'
         );
+        $url->method('getSecretKey')->willReturnCallback(
+            static fn (string $route, string $controller, string $action): string
+                => 'hash-' . $route . '-' . $controller . '-' . $action
+        );
 
         return $url;
+    }
+
+    /** Knows one route whose id differs from its front name: `shopfront` is route `shop_route`. */
+    private function routeConfig(): RouteConfig
+    {
+        $config = $this->createMock(RouteConfig::class);
+        $config->method('getRouteByFrontName')->willReturnCallback(
+            static fn (string $frontName): string|false => $frontName === 'shopfront' ? 'shop_route' : false
+        );
+
+        return $config;
     }
 
     /** A palette with no menu at all, so only the config half is under test. */
@@ -232,7 +251,8 @@ class CommandPaletteTest extends TestCase
             $this->urlBuilder(),
             $this->registry([]),
             $this->authorization([]),
-            $this->session(7)
+            $this->session(7),
+            $this->routeConfig()
         );
     }
 
@@ -266,6 +286,7 @@ class CommandPaletteTest extends TestCase
             $this->registry($registered),
             $this->authorization($denied),
             $this->session(7),
+            $this->routeConfig(),
             $declared,
             $prefixes
         );
@@ -314,6 +335,35 @@ class CommandPaletteTest extends TestCase
         self::assertSame(['Real'], array_column($palette->getItems(), 'label'));
     }
 
+    #[DataProvider('menuUrls')]
+    public function testAMenuUrlCarriesTheSessionsSecretKey(string $menuUrl, string $expected): void
+    {
+        $palette = $this->palette($this->menu([$this->item('Blocks', $menuUrl)]));
+
+        self::assertSame([$expected], array_column($palette->getItems(), 'url'));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function menuUrls(): array
+    {
+        return [
+            'placeholder' => [
+                'https://admin/cms/block/index/key/$cms/block/index$/',
+                'https://admin/cms/block/index/key/hash-cms-block-index/',
+            ],
+            'placeholder naming a front name' => [
+                'https://admin/shopfront/item/index/key/$shopfront/item/index$/',
+                'https://admin/shopfront/item/index/key/hash-shop_route-item-index/',
+            ],
+            'secret keys off' => [
+                'https://admin/cms/block/',
+                'https://admin/cms/block/',
+            ],
+        ];
+    }
+
     public function testTheFlattenedListIsMemoised(): void
     {
         $config = $this->createMock(MenuConfig::class);
@@ -333,7 +383,8 @@ class CommandPaletteTest extends TestCase
             $this->urlBuilder(),
             $this->registry([]),
             $this->authorization([]),
-            $this->session(7)
+            $this->session(7),
+            $this->routeConfig()
         );
 
         $palette->getItems();
@@ -572,9 +623,134 @@ class CommandPaletteTest extends TestCase
             $this->urlBuilder(),
             $this->registry([]),
             $this->authorization([]),
-            $this->session(null)
+            $this->session(null),
+            $this->routeConfig()
         );
 
         self::assertSame('', $palette->getStorageKey());
+    }
+
+    /**
+     * @param array<string, PaletteItemFilterInterface> $filters
+     */
+    private function filteredPalette(array $filters, ?int $userId = 7): CommandPalette
+    {
+        $config = $this->createMock(MenuConfig::class);
+        $config->method('getMenu')->willReturn($this->menu([
+            $this->item('Orders', 'https://admin/orders/'),
+            $this->item('Products', 'https://admin/products/'),
+            $this->item('Cache', 'https://admin/cache/'),
+        ]));
+        $factory = $this->createMock(IteratorFactory::class);
+        $factory->method('create')->willReturnCallback(static fn (array $a) => $a['iterator']);
+
+        return new CommandPalette(
+            $config,
+            $factory,
+            $this->structure([]),
+            $this->urlBuilder(),
+            $this->registry([]),
+            $this->authorization([]),
+            $this->session($userId),
+            $this->routeConfig(),
+            [],
+            [],
+            $filters
+        );
+    }
+
+    private function dropping(string $label, ?array &$seenUser = null): PaletteItemFilterInterface
+    {
+        return new class ($label, $seenUser) implements PaletteItemFilterInterface {
+            public function __construct(private readonly string $label, private ?array &$seen)
+            {
+            }
+
+            public function filter(array $items, int $adminUserId): array
+            {
+                $this->seen[] = $adminUserId;
+
+                return array_filter($items, fn (array $i): bool => $i['label'] !== $this->label);
+            }
+        };
+    }
+
+    public function testWithoutFiltersTheListIsUntouched(): void
+    {
+        self::assertSame(
+            ['Orders', 'Products', 'Cache'],
+            array_column($this->filteredPalette([])->getItems(), 'label')
+        );
+    }
+
+    public function testAFilterRemovesEntriesAndTheListStaysSequential(): void
+    {
+        $items = $this->filteredPalette(['a' => $this->dropping('Products')])->getItems();
+
+        self::assertSame([0, 1], array_keys($items));
+        self::assertSame(['Orders', 'Cache'], array_column($items, 'label'));
+    }
+
+    public function testFiltersRunInKeyOrderWhateverTheDeclarationOrder(): void
+    {
+        $replace = new class implements PaletteItemFilterInterface {
+            public function filter(array $items, int $adminUserId): array
+            {
+                return [['label' => 'Only', 'path' => '', 'url' => 'https://admin/only/']];
+            }
+        };
+
+        // "b" replaces the list, "a" runs first and sees all three entries.
+        $seen = [];
+        $first = new class ($seen) implements PaletteItemFilterInterface {
+            public function __construct(private array &$seen)
+            {
+            }
+
+            public function filter(array $items, int $adminUserId): array
+            {
+                $this->seen[] = count($items);
+
+                return $items;
+            }
+        };
+
+        $items = $this->filteredPalette(['b' => $replace, 'a' => $first])->getItems();
+
+        self::assertSame([3], $seen);
+        self::assertSame(['Only'], array_column($items, 'label'));
+    }
+
+    public function testFiltersReceiveTheCurrentAdminId(): void
+    {
+        $seen = [];
+        $this->filteredPalette(['a' => $this->dropping('Cache', $seen)], 42)->getItems();
+        self::assertSame([42], $seen);
+
+        $seen = [];
+        $this->filteredPalette(['a' => $this->dropping('Cache', $seen)], null)->getItems();
+        self::assertSame([0], $seen);
+    }
+
+    public function testFiltersRunOncePerRequest(): void
+    {
+        $seen = [];
+        $palette = $this->filteredPalette(['a' => $this->dropping('Cache', $seen)]);
+        $palette->getItems();
+        $palette->getItems();
+
+        self::assertCount(1, $seen);
+    }
+
+    public function testTheShippedConfigCarriesTheFilteredList(): void
+    {
+        $decoded = json_decode(
+            $this->filteredPalette(['a' => $this->dropping('Orders')])->getConfigJson(),
+            true,
+            512,
+            JSON_THROW_ON_ERROR
+        );
+
+        self::assertSame(['Products', 'Cache'], array_column($decoded['items'], 'label'));
     }
 }
