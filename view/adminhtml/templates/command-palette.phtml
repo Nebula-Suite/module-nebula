@@ -77,7 +77,7 @@ $paletteScript = <<<'SCRIPT'
     window._nebulaCommandPaletteRegistered = true;
 
     var register = function() {
-        Alpine.data('nebulaCommandPalette', function(initial) {
+        Alpine.data('nebulaCommandPalette', function(initial, messages) {
             return {
                 items: initial.items || [],
                 sources: initial.sources || [],
@@ -88,6 +88,7 @@ $paletteScript = <<<'SCRIPT'
                 jumpUrl: initial.jumpUrl || '',
                 jumpLabel: initial.jumpLabel || '',
                 storageKey: initial.storageKey || '',
+                messages: messages,
 
                 // Recents shown under the pins, and recents kept. More are kept than shown so that
                 // pinning a few recent entries does not shorten the list below them.
@@ -104,6 +105,9 @@ $paletteScript = <<<'SCRIPT'
                 // and the palette used to render them identically — see the note below.
                 unavailable: [],
 
+                // Read out by screen readers, set once per search when the last answer is in.
+                announcement: '',
+
                 // The empty-query list: pins then recents, resolved against this page. Built on
                 // open and shown only once complete, so a recent record resolving late never moves
                 // a row the cursor is already on.
@@ -111,6 +115,9 @@ $paletteScript = <<<'SCRIPT'
                 historyReady: false,
                 pins: [],
                 _historySeq: 0,
+
+                // How long records that are in wait for the URL jump, in milliseconds.
+                jumpGrace: 500,
 
                 // Stamped on each request and compared when it resolves. A response carrying a
                 // stale stamp is dropped rather than rendered: abort() is a request to stop, not
@@ -221,6 +228,7 @@ $paletteScript = <<<'SCRIPT'
                     this.active = 0;
                     this.records = [];
                     this.unavailable = [];
+                    this.announcement = '';
                     this.schedule();
                 },
 
@@ -243,6 +251,8 @@ $paletteScript = <<<'SCRIPT'
                 },
 
                 cancel: function() {
+                    // Answers to a superseded term must not render during the next debounce.
+                    this._seq++;
                     if (this._timer) { clearTimeout(this._timer); this._timer = null; }
                     if (this._abort) { this._abort.abort(); this._abort = null; }
                 },
@@ -271,30 +281,60 @@ $paletteScript = <<<'SCRIPT'
                         return self.request(self.endpoint(source.alias, q), controller, source);
                     });
 
-                    Promise.all([jump].concat(searches)).then(function(groups) {
-                        if (seq !== self._seq) return;
+                    // Each answer appends below what is shown, so no row moves under the pointer or
+                    // the highlight. Records wait briefly for the jump, so its exact hit leads.
+                    var seen = {};
+                    var append = function(group, items) {
+                        if (group.failed) self.unavailable = self.unavailable.concat(group.source.label);
+                        var rows = items.filter(function(row) {
+                            return row !== null && !seen[row.key] && (seen[row.key] = true);
+                        });
+                        if (rows.length) self.records = self.records.concat(rows);
+                    };
 
-                        var jumped = groups.shift();
-                        var seen = {};
-                        var keep = function(row) { return row !== null && !seen[row.key] && (seen[row.key] = true); };
+                    var release;
+                    var turn = new Promise(function(resolve) { release = resolve; });
+                    var grace = null;
 
-                        // Jump hits lead the records and push nothing above them: pages stay put. With a
-                        // prefix active only that source's hits count, so `p:` plus an order URL finds nothing.
-                        var hits = jumped ? jumped.items.map(function(hit) {
+                    var jumped = jump.then(function(group) {
+                        if (seq !== self._seq || !group) return;
+
+                        // With a prefix active only that source's hits count, so `p:` plus an order
+                        // URL finds nothing.
+                        append(group, group.items.map(function(hit) {
                             var source = hit && self.searchedSources().find(function(s) { return s.alias === hit.source; });
                             return source ? self.record(source, hit.item) : null;
-                        }).filter(keep) : [];
-
-                        self.loading = false;
-                        self.unavailable = (jumped ? [jumped] : []).concat(groups)
-                            .filter(function(group) { return group.failed; })
-                            .map(function(group) { return group.source.label; });
-                        self.records = groups.reduce(function(rows, group) {
-                            return rows.concat(group.items
-                                .map(function(item) { return self.record(group.source, item); })
-                                .filter(keep));
-                        }, hits);
+                        }));
+                    }).then(function() {
+                        clearTimeout(grace);
+                        release();
                     });
+
+                    var answered = searches.map(function(search) {
+                        return search.then(function(group) {
+                            if (group.items.length && grace === null) grace = setTimeout(release, self.jumpGrace);
+
+                            return turn.then(function() {
+                                if (seq !== self._seq) return;
+                                append(group, group.items.map(function(item) { return self.record(group.source, item); }));
+                            });
+                        });
+                    });
+
+                    Promise.all([jumped].concat(answered)).then(function() {
+                        if (seq !== self._seq) return;
+                        self.loading = false;
+                        self.announce();
+                    });
+                },
+
+                announce: function() {
+                    var count = this.results.length;
+                    var parts = [count ? this.messages.count.replace('%1', count) : this.messages.none];
+                    if (this.unavailable.length) {
+                        parts.push(this.messages.failed + ' ' + this.unavailable.join(', '));
+                    }
+                    this.announcement = parts.join('. ');
                 },
 
                 request: function(url, controller, source) {
@@ -544,6 +584,7 @@ $paletteScript = <<<'SCRIPT'
                     this.query = '';
                     this.records = [];
                     this.unavailable = [];
+                    this.announcement = '';
                     this.loading = false;
                     this.active = 0;
                 },
@@ -594,7 +635,14 @@ SCRIPT;
 ?>
 <?= /* @noEscape */ $secureRenderer->renderTag('script', [], $paletteScript, false) ?>
 
-<div x-data="nebulaCommandPalette(<?= $escaper->escapeHtmlAttr($viewModel->getConfigJson()) ?>)">
+<?php
+$messages = json_encode([
+    'count' => (string) __('Results: %1'),
+    'none' => (string) __('Nothing matches that.'),
+    'failed' => (string) __('could not search:'),
+], JSON_THROW_ON_ERROR);
+?>
+<div x-data="nebulaCommandPalette(<?= $escaper->escapeHtmlAttr($viewModel->getConfigJson()) ?>, <?= $escaper->escapeHtmlAttr($messages) ?>)">
     <dialog x-ref="dialog"
             class="nebula-modal nebula-modal--frame nebula-palette"
             aria-label="<?= $escaper->escapeHtmlAttr(__('Search admin pages and records')) ?>"
@@ -632,13 +680,15 @@ SCRIPT;
                   x-text="<?= $escaper->escapeHtmlAttr(json_encode((string) __('(type at least %1 characters)'), JSON_THROW_ON_ERROR)) ?>.replace('%1', minChars)"></span>
         </p>
 
+        <p class="sr-only" role="status" x-text="announcement"></p>
+
         <ul class="nebula-palette__list" x-ref="list">
             <template x-for="(item, i) in results" :key="item.url">
                 <li class="nebula-palette__row">
                     <button type="button"
                             class="nebula-picker-row nebula-palette__item"
                             :class="i === active ? 'is-active' : ''"
-                            @mouseenter="active = i"
+                            @mousemove="active = i"
                             @click="go(i)">
                         <span class="nebula-picker-row__body">
                             <span class="nebula-picker-row__title" x-text="item.label"></span>
@@ -650,7 +700,7 @@ SCRIPT;
                             tabindex="-1"
                             aria-label="<?= $escaper->escapeHtmlAttr(__('Pin to the top')) ?>"
                             :aria-pressed="isPinned(item) ? 'true' : 'false'"
-                            @mouseenter="active = i"
+                            @mousemove="active = i"
                             @click="togglePin(item)">
                         <svg width="16" height="16" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
                              fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
