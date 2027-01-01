@@ -24,8 +24,8 @@ class StyleElementGoesThroughRenderTagTest extends TestCase
      * @var array<string, string>
      */
     private const ALLOWED = [
-        'src/module-nebula-email-template-editor/Model/Preview/Renderer.php'
-            => 'injects the author\'s email CSS into the previewed email document, not the admin page',
+        'src/module-nebula-email-template-editor/Model/Preview/PreviewStyles.php'
+            => 'puts the email\'s own CSS back into the previewed email document, not the admin page',
     ];
 
     public function testNoRawStyleElement(): void
