@@ -613,9 +613,15 @@ $paletteScript = <<<'SCRIPT'
                     if (!n) return;
                     this.active = (this.active + delta + n) % n;
                     this.$nextTick(function() {
-                        var el = this.$refs.list && this.$refs.list.children[this.active];
-                        if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+                        var item = this.results[this.active];
+                        var el = item && document.getElementById(this.optionId(item));
+                        if (el) el.scrollIntoView({ block: 'nearest' });
                     }.bind(this));
+                },
+
+                // Keyed by the row, so the input's active descendant changes whenever the row does.
+                optionId: function(item) {
+                    return 'nebula-palette-option-' + item.key.replace(/\s/g, '_');
                 },
 
                 go: function(index) {
@@ -656,6 +662,12 @@ $messages = json_encode([
                       d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"/>
             </svg>
             <input type="text"
+                   role="combobox"
+                   aria-autocomplete="list"
+                   aria-controls="nebula-palette-results"
+                   :aria-expanded="results.length ? 'true' : 'false'"
+                   :aria-activedescendant="results[active] ? optionId(results[active]) : ''"
+                   aria-describedby="nebula-palette-pin-keys"
                    aria-label="<?= $escaper->escapeHtmlAttr((string) __('Search commands')) ?>"
                    x-ref="input"
                    x-model="query"
@@ -665,6 +677,7 @@ $messages = json_encode([
                    @keydown="onInputKey($event)"
                    class="nebula-control nebula-palette__input"
                    placeholder="<?= $escaper->escapeHtmlAttr(__('Jump to a page, a customer, an order…')) ?>">
+            <span class="sr-only" id="nebula-palette-pin-keys"><?= $escaper->escapeHtml(__('Alt+P pins or unpins the highlighted result.')) ?></span>
         </div>
 
         <p class="nebula-palette__hint" x-show="!query.trim() && prefixed.length" x-cloak>
@@ -682,10 +695,18 @@ $messages = json_encode([
 
         <p class="sr-only" role="status" x-text="announcement"></p>
 
-        <ul class="nebula-palette__list" x-ref="list">
+        <ul class="nebula-palette__list"
+            x-ref="list"
+            id="nebula-palette-results"
+            role="listbox"
+            aria-label="<?= $escaper->escapeHtmlAttr(__('Results')) ?>">
             <template x-for="(item, i) in results" :key="item.url">
-                <li class="nebula-palette__row">
+                <li class="nebula-palette__row" role="presentation">
                     <button type="button"
+                            role="option"
+                            tabindex="-1"
+                            :id="optionId(item)"
+                            :aria-selected="i === active ? 'true' : 'false'"
                             class="nebula-picker-row nebula-palette__item"
                             :class="i === active ? 'is-active' : ''"
                             @mousemove="active = i"
@@ -693,11 +714,15 @@ $messages = json_encode([
                         <span class="nebula-picker-row__body">
                             <span class="nebula-picker-row__title" x-text="item.label"></span>
                             <span class="nebula-picker-row__meta" x-show="item.path" x-text="item.path"></span>
+                            <span class="sr-only" x-show="isPinned(item)"><?= $escaper->escapeHtml(__('Pinned')) ?></span>
                         </span>
                     </button>
+                    <?php /* A listbox holds only options. Alt+P is the keyboard and screen reader way to pin. */ ?>
                     <button type="button"
                             class="nebula-palette__pin"
                             tabindex="-1"
+                            aria-hidden="true"
+                            @mousedown.prevent
                             aria-label="<?= $escaper->escapeHtmlAttr(__('Pin to the top')) ?>"
                             :aria-pressed="isPinned(item) ? 'true' : 'false'"
                             @mousemove="active = i"

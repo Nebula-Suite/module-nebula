@@ -69,7 +69,7 @@ class BriefTest extends TestCase
         self::assertSame([], $this->brief()->getTrendBars($trend));
     }
 
-    public function testAdminWithoutSalesOrderGetsNoRevenueInHeadlineOrKpis(): void
+    public function testAdminWithoutTheSalesRightGetsNoRevenueInHeadlineOrKpis(): void
     {
         $scope = $this->createMock(BriefScopeInterface::class);
         $scope->method('getStoreIds')->willReturn([1]);
@@ -80,7 +80,7 @@ class BriefTest extends TestCase
 
         $authorization = $this->createMock(AuthorizationInterface::class);
         $authorization->method('isAllowed')->willReturnCallback(
-            static fn ($resource): bool => $resource !== Headline::ACL_RESOURCE
+            static fn ($resource): bool => $resource !== 'Magento_Sales::sales'
         );
         $blockPool = $this->createMock(BlockPool::class);
         $blockPool->method('getAllowedIds')->willReturn([]);
