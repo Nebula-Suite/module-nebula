@@ -172,4 +172,23 @@
         />
     </type>
 
+    <!--
+        After Magento's sign-in (100) and theme (101) plugins, so a guest still gets the sign-in page
+        and the theme is known. Both types belong to an optional package.
+    -->
+    <type name="PayPal\Braintree\Controller\Adminhtml\Virtual\Index">
+        <plugin
+            name="nebula_remove_braintree_virtual_terminal"
+            type="Nebula\Core\Plugin\RemoveBraintreeVirtualTerminal"
+            sortOrder="200"
+        />
+    </type>
+    <type name="PayPal\Braintree\Controller\Adminhtml\Virtual\Save">
+        <plugin
+            name="nebula_remove_braintree_virtual_terminal"
+            type="Nebula\Core\Plugin\RemoveBraintreeVirtualTerminal"
+            sortOrder="200"
+        />
+    </type>
+
 </config>
